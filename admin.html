@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ForwardX Feedback Tool - Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+</head>
+<body class="bg-gray-100 min-h-screen">
+  <div class="max-w-2xl mx-auto py-8 px-4">
+
+    <!-- Header -->
+    <div class="text-center mb-8">
+      <div class="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+        <i class="fas fa-cog text-white text-2xl"></i>
+      </div>
+      <h1 class="text-3xl font-bold text-gray-800">Feedback Tool Admin</h1>
+      <p class="text-gray-500 mt-2">Genereer een unieke link voor je klant</p>
+    </div>
+
+    <!-- Form -->
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
+      <h2 class="font-bold text-gray-800 mb-4 flex items-center gap-2">
+        <i class="fas fa-project-diagram text-blue-600"></i>
+        Project instellingen
+      </h2>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">
+            Projectnaam *
+          </label>
+          <input type="text" id="projectName" placeholder="Bijv: Kapsalon Amsterdam"
+            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+          <p class="text-xs text-gray-400 mt-1">Dit ziet de klant als titel</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">
+            Staging URL *
+          </label>
+          <input type="url" id="stagingUrl" placeholder="https://staging.klantnaam.nl"
+            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+          <p class="text-xs text-gray-400 mt-1">De website waar de klant feedback op geeft</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Monday.com settings -->
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-6">
+      <h2 class="font-bold text-gray-800 mb-4 flex items-center gap-2">
+        <i class="fab fa-monday text-red-500"></i>
+        Monday.com koppeling
+      </h2>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">
+            API Key *
+          </label>
+          <input type="password" id="apiKey" placeholder="eyJhbGciOiJIUzI1NiJ9..."
+            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm">
+          <p class="text-xs text-gray-400 mt-1">
+            <a href="https://monday.com/developers/v2" target="_blank" class="text-blue-500 hover:underline">
+              Waar vind ik mijn API key? <i class="fas fa-external-link-alt"></i>
+            </a>
+          </p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">
+            Board ID *
+          </label>
+          <input type="text" id="boardId" placeholder="1234567890"
+            class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono">
+          <p class="text-xs text-gray-400 mt-1">Te vinden in de URL van je Monday board</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Generate button -->
+    <button onclick="generateLink()" class="w-full bg-blue-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-blue-700 transition flex items-center justify-center gap-2">
+      <i class="fas fa-link"></i>
+      Genereer klant-link
+    </button>
+
+    <!-- Generated link output -->
+    <div id="linkOutput" class="hidden mt-6 bg-green-50 border-2 border-green-200 rounded-2xl p-6">
+      <h3 class="font-bold text-green-800 mb-3 flex items-center gap-2">
+        <i class="fas fa-check-circle"></i>
+        Link gegenereerd!
+      </h3>
+
+      <div class="bg-white rounded-xl p-4 mb-4">
+        <input type="text" id="generatedLink" readonly
+          class="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg font-mono text-sm text-gray-700">
+      </div>
+
+      <div class="flex gap-3">
+        <button onclick="copyLink()" class="flex-1 bg-green-600 text-white py-3 rounded-xl font-medium hover:bg-green-700 transition">
+          <i class="fas fa-copy"></i> Kopieer link
+        </button>
+        <button onclick="testLink()" class="flex-1 bg-white border-2 border-green-600 text-green-600 py-3 rounded-xl font-medium hover:bg-green-50 transition">
+          <i class="fas fa-external-link-alt"></i> Test link
+        </button>
+      </div>
+
+      <p class="text-sm text-green-700 mt-4">
+        <i class="fas fa-info-circle"></i>
+        Stuur deze link naar je klant. Ze kunnen direct beginnen met feedback geven!
+      </p>
+    </div>
+
+    <!-- Staging script info -->
+    <div class="mt-8 bg-amber-50 border-2 border-amber-200 rounded-2xl p-6">
+      <h3 class="font-bold text-amber-800 mb-3 flex items-center gap-2">
+        <i class="fas fa-code"></i>
+        Staging Script (voor tekst-extractie)
+      </h3>
+      <p class="text-amber-700 text-sm mb-4">
+        Voeg dit script toe aan de staging website om automatische tekst-extractie mogelijk te maken:
+      </p>
+      <div class="bg-white rounded-xl p-4 font-mono text-xs text-gray-700 overflow-x-auto">
+        <code>&lt;script src="https://jouw-domein.nl/staging-script.js"&gt;&lt;/script&gt;</code>
+      </div>
+      <p class="text-xs text-amber-600 mt-2">
+        Plaats dit voor de &lt;/body&gt; tag van je staging site
+      </p>
+    </div>
+
+    <!-- Saved configs -->
+    <div class="mt-8">
+      <h3 class="font-bold text-gray-800 mb-3 flex items-center gap-2">
+        <i class="fas fa-history text-gray-500"></i>
+        Recente projecten
+      </h3>
+      <div id="recentProjects" class="space-y-2">
+        <!-- Filled by JS -->
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Load recent projects
+    function loadRecentProjects() {
+      const projects = JSON.parse(localStorage.getItem('fx-admin-projects') || '[]');
+      const container = document.getElementById('recentProjects');
+
+      if (projects.length === 0) {
+        container.innerHTML = '<p class="text-gray-400 text-sm">Nog geen projecten opgeslagen</p>';
+        return;
+      }
+
+      container.innerHTML = projects.slice(0, 5).map(p => `
+        <div class="bg-white rounded-xl p-4 flex items-center justify-between">
+          <div>
+            <div class="font-medium text-gray-800">${p.name}</div>
+            <div class="text-xs text-gray-400">${p.url}</div>
+          </div>
+          <button onclick="loadProject('${encodeURIComponent(JSON.stringify(p))}')" class="text-blue-600 hover:text-blue-800 text-sm">
+            <i class="fas fa-redo"></i> Laden
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function loadProject(encodedProject) {
+      const project = JSON.parse(decodeURIComponent(encodedProject));
+      document.getElementById('projectName').value = project.name;
+      document.getElementById('stagingUrl').value = project.url;
+      document.getElementById('boardId').value = project.boardId;
+      // API key not stored for security
+    }
+
+    function generateLink() {
+      const projectName = document.getElementById('projectName').value.trim();
+      const stagingUrl = document.getElementById('stagingUrl').value.trim();
+      const apiKey = document.getElementById('apiKey').value.trim();
+      const boardId = document.getElementById('boardId').value.trim();
+
+      if (!projectName || !stagingUrl || !apiKey || !boardId) {
+        alert('Vul alle velden in');
+        return;
+      }
+
+      // Create config object
+      const config = {
+        p: projectName,      // project name
+        u: stagingUrl,       // staging url
+        k: apiKey,           // api key
+        b: boardId           // board id
+      };
+
+      // Encode to base64
+      const encoded = btoa(encodeURIComponent(JSON.stringify(config)));
+
+      // Generate link (change this to your actual domain)
+      const baseUrl = window.location.href.replace('admin.html', 'index.html');
+      const link = `${baseUrl}?c=${encoded}`;
+
+      // Show link
+      document.getElementById('generatedLink').value = link;
+      document.getElementById('linkOutput').classList.remove('hidden');
+
+      // Save to recent projects
+      const projects = JSON.parse(localStorage.getItem('fx-admin-projects') || '[]');
+      const newProject = { name: projectName, url: stagingUrl, boardId: boardId, date: new Date().toISOString() };
+
+      // Remove duplicate if exists
+      const filtered = projects.filter(p => p.url !== stagingUrl);
+      filtered.unshift(newProject);
+
+      localStorage.setItem('fx-admin-projects', JSON.stringify(filtered.slice(0, 10)));
+      loadRecentProjects();
+    }
+
+    function copyLink() {
+      const link = document.getElementById('generatedLink');
+      link.select();
+      document.execCommand('copy');
+
+      // Show feedback
+      const btn = event.target.closest('button');
+      const originalText = btn.innerHTML;
+      btn.innerHTML = '<i class="fas fa-check"></i> Gekopieerd!';
+      setTimeout(() => btn.innerHTML = originalText, 2000);
+    }
+
+    function testLink() {
+      const link = document.getElementById('generatedLink').value;
+      window.open(link, '_blank');
+    }
+
+    // Initialize
+    loadRecentProjects();
+  </script>
+</body>
+</html>

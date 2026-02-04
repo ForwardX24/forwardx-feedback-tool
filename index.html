@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Feedback Tool</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    @keyframes pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.7); } 50% { transform: scale(1.05); box-shadow: 0 0 0 15px rgba(249, 115, 22, 0); } }
+    @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    .pulse { animation: pulse 2s infinite; }
+    .bounce { animation: bounce 1s infinite; }
+    .fade-in { animation: fadeIn 0.4s ease-out; }
+    .marker { transition: all 0.2s ease; cursor: pointer; }
+    .marker:hover { transform: translate(-50%, -50%) scale(1.15); }
+  </style>
+</head>
+<body class="bg-gray-100">
+  <div id="app"></div>
+
+  <script>
+    // =============================================
+    // CONFIG FROM URL
+    // =============================================
+    let config = null;
+
+    function loadConfig() {
+      const params = new URLSearchParams(window.location.search);
+      const encoded = params.get('c');
+
+      if (!encoded) {
+        return null;
+      }
+
+      try {
+        const decoded = decodeURIComponent(atob(encoded));
+        const parsed = JSON.parse(decoded);
+        return {
+          projectName: parsed.p,
+          stagingUrl: parsed.u,
+          apiKey: parsed.k,
+          boardId: parsed.b
+        };
+      } catch (e) {
+        console.error('Invalid config:', e);
+        return null;
+      }
+    }
+
+    config = loadConfig();
+
+    // =============================================
+    // STATE
+    // =============================================
+    let state = {
+      screen: config ? 'welcome' : 'error',
+      feedbackMode: false,
+      markers: [],
+      activeMarker: null,
+      customerInfo: { name: '', email: '' },
+      selectedText: '',
+      isSubmitting: false
+    };
+
+    // =============================================
+    // COMMUNICATION WITH STAGING SITE
+    // =============================================
+    window.addEventListener('message', (event) => {
+      // Receive text from staging site script
+      if (event.data && event.data.type === 'FORWARDX_TEXT_SELECTED') {
+        state.selectedText = event.data.text || '';
+        console.log('Received text:', state.selectedText);
+      }
+    });
+
+    function requestTextAtPosition(x, y) {
+      const iframe = document.getElementById('siteFrame');
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({
+          type: 'FORWARDX_GET_TEXT',
+          x: x,
+          y: y
+        }, '*');
+      }
+    }
+
+    // =============================================
+    // RENDER
+    // =============================================
+    function render() {
+      const app = document.getElementById('app');
+      switch(state.screen) {
+        case 'error': app.innerHTML = renderError(); break;
+        case 'welcome': app.innerHTML = renderWelcome(); break;
+        case 'tutorial': app.innerHTML = renderTutorial(); break;
+        case 'feedback': app.innerHTML = renderFeedback(); break;
+        case 'review': app.innerHTML = renderReview(); break;
+        case 'submitted': app.innerHTML = renderSubmitted(); break;
+      }
+      attachEvents();
+    }
+
+    // =============================================
+    // ERROR SCREEN (no config)
+    // =============================================
+    function renderError() {
+      return `
+        <div class="min-h-screen bg-gray-100 flex items-center justify-center p-4">
+          <div class="bg-white rounded-2xl shadow-lg p-8 max-w-md text-center">
+            <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <i class="fas fa-exclamation-triangle text-red-500 text-2xl"></i>
+            </div>
+            <h1 class="text-xl font-bold text-gray-800 mb-2">Ongeldige link</h1>
+            <p class="text-gray-600">
+              Deze link is niet geldig of verlopen. Neem contact op met ForwardX voor een nieuwe link.
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    // =============================================
+    // WELCOME SCREEN
+    // =============================================
+    function renderWelcome() {
+      return `
+        <div class="min-h-screen bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 flex items-center justify-center p-4">
+          <div class="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center fade-in">
+
+            <div class="w-20 h-20 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg">
+              <i class="fas fa-comments text-white text-3xl"></i>
+            </div>
+
+            <h1 class="text-2xl font-bold text-gray-800 mb-2">Welkom!</h1>
+            <p class="text-xl text-blue-600 font-medium mb-2">${config.projectName}</p>
+            <p class="text-gray-500 mb-8">Geef eenvoudig feedback op je website</p>
+
+            <div class="bg-blue-50 rounded-2xl p-5 mb-8 text-left">
+              <h2 class="font-bold text-gray-800 mb-3">
+                <i class="fas fa-lightbulb text-yellow-500 mr-2"></i>
+                Wat kun je doen?
+              </h2>
+              <ul class="space-y-2 text-gray-700 text-sm">
+                <li class="flex items-start gap-2">
+                  <i class="fas fa-check-circle text-green-500 mt-0.5"></i>
+                  <span>Bekijk je website en scroll erdoorheen</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <i class="fas fa-check-circle text-green-500 mt-0.5"></i>
+                  <span>Geef aan welke <strong>tekst</strong> aangepast moet worden</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <i class="fas fa-check-circle text-green-500 mt-0.5"></i>
+                  <span>Upload nieuwe <strong>foto's</strong> ter vervanging</span>
+                </li>
+              </ul>
+            </div>
+
+            <button onclick="state.screen='tutorial'; render();" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-4 rounded-2xl font-bold text-lg hover:from-blue-700 hover:to-indigo-700 transition shadow-lg flex items-center justify-center gap-2">
+              <span>Aan de slag!</span>
+              <i class="fas fa-arrow-right"></i>
+            </button>
+
+            <p class="mt-6 text-xs text-gray-400">
+              Powered by ForwardX
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    // =============================================
+    // TUTORIAL
+    // =============================================
+    function renderTutorial() {
+      return `
+        <div class="min-h-screen bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 flex items-center justify-center p-4">
+          <div class="bg-white rounded-3xl shadow-2xl p-8 max-w-lg w-full fade-in">
+
+            <h2 class="text-2xl font-bold text-gray-800 mb-2 text-center">Hoe werkt het?</h2>
+            <p class="text-gray-500 text-center mb-6">Super simpel in 3 stappen</p>
+
+            <div class="space-y-4 mb-8">
+              <div class="flex gap-4 p-4 bg-blue-50 rounded-xl">
+                <div class="w-12 h-12 bg-blue-500 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <i class="fas fa-hand-pointer text-white"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-gray-800">1. Bekijk je website</h3>
+                  <p class="text-gray-600 text-sm">Scroll en klik zoals je normaal doet</p>
+                </div>
+              </div>
+
+              <div class="flex gap-4 p-4 bg-orange-50 rounded-xl">
+                <div class="w-12 h-12 bg-orange-500 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <i class="fas fa-plus text-white"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-gray-800">2. Klik op de oranje knop</h3>
+                  <p class="text-gray-600 text-sm">Klik daarna op wat je wilt aanpassen</p>
+                </div>
+              </div>
+
+              <div class="flex gap-4 p-4 bg-green-50 rounded-xl">
+                <div class="w-12 h-12 bg-green-500 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <i class="fas fa-paper-plane text-white"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-gray-800">3. Verstuur je feedback</h3>
+                  <p class="text-gray-600 text-sm">Wij gaan ermee aan de slag!</p>
+                </div>
+              </div>
+            </div>
+
+            <button onclick="state.screen='feedback'; render();" class="w-full bg-gradient-to-r from-green-500 to-emerald-600 text-white py-4 rounded-2xl font-bold text-lg hover:from-green-600 hover:to-emerald-700 transition shadow-lg">
+              <i class="fas fa-check mr-2"></i> Ik snap het, beginnen!
+            </button>
+
+            <button onclick="state.screen='welcome'; render();" class="w-full mt-3 text-gray-500 py-2">
+              <i class="fas fa-arrow-left"></i> Terug
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =============================================
+    // FEEDBACK SCREEN
+    // =============================================
+    function renderFeedback() {
+      const count = state.markers.filter(m => m.completed).length;
+
+      return `
+        <div class="h-screen flex flex-col">
+          <header class="bg-white shadow-md px-4 py-3 flex items-center justify-between z-50">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                <i class="fas fa-comments text-blue-600"></i>
+              </div>
+              <div>
+                <div class="font-bold text-gray-800 text-sm">${config.projectName}</div>
+                <div class="text-xs text-gray-500">${count} feedback items</div>
+              </div>
+            </div>
+            <button onclick="state.screen='review'; render();" class="bg-green-500 text-white px-4 py-2 rounded-xl font-medium hover:bg-green-600 transition flex items-center gap-2 ${count === 0 ? 'opacity-50' : ''}">
+              <i class="fas fa-paper-plane"></i>
+              <span>Versturen</span>
+              ${count > 0 ? `<span class="bg-white/20 px-2 py-0.5 rounded-full text-xs">${count}</span>` : ''}
+            </button>
+          </header>
+
+          <div class="px-4 py-2 text-center text-sm ${state.feedbackMode ? 'bg-orange-100 text-orange-700 border-b-2 border-orange-300' : 'bg-blue-50 text-blue-700'}">
+            ${state.feedbackMode
+              ? '<i class="fas fa-crosshairs mr-1"></i> <strong>Klik nu</strong> op wat je wilt aanpassen'
+              : '<i class="fas fa-mouse-pointer mr-1"></i> Scroll door de site • Klik <strong class="text-orange-600">+ Feedback</strong> om iets aan te passen'
+            }
+          </div>
+
+          <div class="flex-1 relative overflow-hidden bg-gray-200">
+            <iframe id="siteFrame" src="${config.stagingUrl}" class="w-full h-full border-0"
+              style="pointer-events: ${state.feedbackMode ? 'none' : 'auto'}"></iframe>
+
+            ${state.feedbackMode ? `
+              <div id="overlay" class="absolute inset-0 cursor-crosshair" style="background: rgba(249,115,22,0.05)">
+                ${renderMarkers()}
+              </div>
+            ` : `
+              <div class="absolute inset-0 pointer-events-none">${renderMarkers()}</div>
+            `}
+          </div>
+
+          <div class="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
+            ${!state.feedbackMode ? `
+              <div class="bg-orange-500 text-white text-sm px-3 py-1.5 rounded-lg shadow bounce">
+                <i class="fas fa-arrow-down mr-1"></i> Feedback
+              </div>
+            ` : ''}
+            <button onclick="toggleMode()" class="w-16 h-16 ${state.feedbackMode ? 'bg-gray-600' : 'bg-orange-500 pulse'} text-white rounded-full shadow-xl flex items-center justify-center text-2xl">
+              <i class="fas ${state.feedbackMode ? 'fa-times' : 'fa-plus'}"></i>
+            </button>
+          </div>
+
+          <button onclick="state.screen='tutorial'; render();" class="fixed bottom-6 left-6 w-12 h-12 bg-white text-blue-600 rounded-full shadow-lg flex items-center justify-center z-50 border-2 border-blue-200">
+            <i class="fas fa-question"></i>
+          </button>
+        </div>
+
+        ${state.activeMarker !== null ? renderPopup() : ''}
+      `;
+    }
+
+    function renderMarkers() {
+      return state.markers.map((m, i) => {
+        const bg = m.completed ? (m.type === 'text' ? 'bg-purple-500 ring-4 ring-purple-200' : 'bg-orange-500 ring-4 ring-orange-200') : 'bg-blue-500';
+        const icon = m.completed ? (m.type === 'text' ? '<i class="fas fa-font text-xs"></i>' : '<i class="fas fa-image text-xs"></i>') : `<span class="text-xs font-bold">${i+1}</span>`;
+        return `
+          <div class="marker absolute ${bg} w-9 h-9 rounded-full flex items-center justify-center text-white shadow-lg"
+               style="left:${m.x}%;top:${m.y}%;transform:translate(-50%,-50%);pointer-events:auto"
+               onclick="event.stopPropagation();openMarker(${m.id})">${icon}</div>
+        `;
+      }).join('');
+    }
+
+    function renderPopup() {
+      const m = state.markers.find(x => x.id === state.activeMarker);
+      if (!m) return '';
+
+      if (!m.type) {
+        return `
+          <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-[200] p-4" onclick="closePopup()">
+            <div class="bg-white rounded-3xl shadow-2xl p-6 max-w-sm w-full fade-in" onclick="event.stopPropagation()">
+              <h3 class="text-xl font-bold text-center mb-6">Wat wil je aanpassen?</h3>
+
+              <button onclick="setType('text')" class="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-gray-200 hover:border-purple-500 hover:bg-purple-50 mb-3">
+                <div class="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center">
+                  <i class="fas fa-font text-purple-600 text-xl"></i>
+                </div>
+                <div class="text-left">
+                  <div class="font-bold">Tekst aanpassen</div>
+                  <div class="text-sm text-gray-500">Verander tekst op de pagina</div>
+                </div>
+              </button>
+
+              <button onclick="setType('image')" class="w-full flex items-center gap-4 p-4 rounded-2xl border-2 border-gray-200 hover:border-orange-500 hover:bg-orange-50">
+                <div class="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center">
+                  <i class="fas fa-image text-orange-600 text-xl"></i>
+                </div>
+                <div class="text-left">
+                  <div class="font-bold">Afbeelding vervangen</div>
+                  <div class="text-sm text-gray-500">Upload een nieuwe foto</div>
+                </div>
+              </button>
+
+              <button onclick="deleteMarker()" class="w-full mt-4 py-2 text-gray-400 hover:text-red-500 text-sm">
+                <i class="fas fa-trash"></i> Verwijderen
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      if (m.type === 'text') {
+        return `
+          <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-[200] p-4" onclick="closePopup()">
+            <div class="bg-white rounded-3xl shadow-2xl p-6 max-w-md w-full fade-in" onclick="event.stopPropagation()">
+              <div class="flex items-center gap-3 mb-4">
+                <div class="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
+                  <i class="fas fa-font text-purple-600"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold">Tekst aanpassen</h3>
+                  <p class="text-xs text-gray-500">Beschrijf de gewenste aanpassing</p>
+                </div>
+              </div>
+
+              ${state.selectedText ? `
+                <div class="bg-yellow-50 border border-yellow-200 rounded-xl p-3 mb-4">
+                  <p class="text-xs text-yellow-700 mb-1"><i class="fas fa-quote-left"></i> Huidige tekst:</p>
+                  <p class="text-sm text-yellow-900 font-medium">"${state.selectedText}"</p>
+                </div>
+              ` : ''}
+
+              <div class="bg-purple-50 rounded-xl p-4 mb-4">
+                <label class="block text-sm font-medium text-purple-800 mb-2">Nieuwe tekst of aanpassing:</label>
+                <textarea id="textInput" rows="4" placeholder="Wat moet hier komen te staan?"
+                  class="w-full px-3 py-2 border-2 border-purple-200 rounded-lg focus:ring-2 focus:ring-purple-500 resize-none">${m.description || ''}</textarea>
+              </div>
+
+              <div class="flex gap-3">
+                <button onclick="deleteMarker()" class="flex-1 py-3 border-2 border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
+                  <i class="fas fa-trash"></i> Verwijder
+                </button>
+                <button onclick="saveText()" class="flex-1 bg-purple-600 text-white py-3 rounded-xl font-medium hover:bg-purple-700">
+                  <i class="fas fa-check"></i> Opslaan
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (m.type === 'image') {
+        return `
+          <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-[200] p-4" onclick="closePopup()">
+            <div class="bg-white rounded-3xl shadow-2xl p-6 max-w-md w-full fade-in" onclick="event.stopPropagation()">
+              <div class="flex items-center gap-3 mb-4">
+                <div class="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center">
+                  <i class="fas fa-image text-orange-600"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold">Afbeelding vervangen</h3>
+                  <p class="text-xs text-gray-500">Upload je nieuwe foto</p>
+                </div>
+              </div>
+
+              <div onclick="document.getElementById('fileInput').click()"
+                   class="border-2 border-dashed border-orange-300 rounded-xl p-6 text-center bg-orange-50 hover:bg-orange-100 cursor-pointer mb-4">
+                ${m.imagePreview ? `
+                  <img src="${m.imagePreview}" class="max-h-32 mx-auto rounded-lg mb-2">
+                  <p class="text-green-600 text-sm"><i class="fas fa-check-circle"></i> Foto geselecteerd</p>
+                ` : `
+                  <i class="fas fa-cloud-upload-alt text-4xl text-orange-400 mb-2"></i>
+                  <p class="text-orange-700 font-medium">Klik om een foto te kiezen</p>
+                  <p class="text-xs text-orange-500 mt-1">JPG, PNG of GIF</p>
+                `}
+              </div>
+              <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="handleFile(event)">
+
+              <div class="mb-4">
+                <label class="block text-sm text-gray-700 mb-1">Opmerking (optioneel)</label>
+                <input type="text" id="imageNote" value="${m.description || ''}" placeholder="Bijv: Dit wordt de nieuwe header"
+                  class="w-full px-3 py-2 border border-gray-300 rounded-lg">
+              </div>
+
+              <div class="flex gap-3">
+                <button onclick="deleteMarker()" class="flex-1 py-3 border-2 border-gray-200 rounded-xl text-gray-600 hover:bg-gray-50">
+                  <i class="fas fa-trash"></i> Verwijder
+                </button>
+                <button onclick="saveImage()" class="flex-1 bg-orange-500 text-white py-3 rounded-xl font-medium hover:bg-orange-600 ${!m.imagePreview ? 'opacity-50' : ''}" ${!m.imagePreview ? 'disabled' : ''}>
+                  <i class="fas fa-check"></i> Opslaan
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // =============================================
+    // REVIEW SCREEN
+    // =============================================
+    function renderReview() {
+      const items = state.markers.filter(m => m.completed);
+
+      return `
+        <div class="min-h-screen bg-gray-100 py-6 px-4">
+          <div class="max-w-lg mx-auto">
+            <div class="text-center mb-6">
+              <h1 class="text-2xl font-bold text-gray-800">Controleer je feedback</h1>
+              <p class="text-gray-500">Bekijk alles nog even na</p>
+            </div>
+
+            <div class="bg-white rounded-2xl shadow p-5 mb-4">
+              <h2 class="font-bold text-gray-800 mb-4"><i class="fas fa-list-check text-blue-600 mr-2"></i>Jouw feedback (${items.length})</h2>
+
+              ${items.length === 0 ? `
+                <div class="text-center py-8 text-gray-400">
+                  <i class="fas fa-inbox text-4xl mb-2"></i>
+                  <p>Nog geen feedback toegevoegd</p>
+                </div>
+              ` : items.map((m, i) => `
+                <div class="flex items-start gap-3 p-3 bg-gray-50 rounded-xl mb-2">
+                  <div class="w-10 h-10 ${m.type === 'text' ? 'bg-purple-100' : 'bg-orange-100'} rounded-lg flex items-center justify-center">
+                    <i class="fas ${m.type === 'text' ? 'fa-font text-purple-600' : 'fa-image text-orange-600'}"></i>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm">${m.type === 'text' ? 'Tekst aanpassen' : 'Afbeelding vervangen'}</div>
+                    <p class="text-gray-600 text-sm truncate">${m.description || 'Geen beschrijving'}</p>
+                    ${m.imagePreview ? `<img src="${m.imagePreview}" class="h-12 rounded mt-1">` : ''}
+                  </div>
+                  <button onclick="removeItem(${m.id})" class="text-gray-400 hover:text-red-500 p-1">
+                    <i class="fas fa-times"></i>
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+
+            ${items.length > 0 ? `
+              <div class="bg-white rounded-2xl shadow p-5 mb-4">
+                <h2 class="font-bold text-gray-800 mb-4"><i class="fas fa-user text-green-600 mr-2"></i>Jouw gegevens</h2>
+                <div class="space-y-3">
+                  <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Naam *</label>
+                    <input type="text" id="custName" value="${state.customerInfo.name}" placeholder="Je naam"
+                      class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500">
+                  </div>
+                  <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">E-mail *</label>
+                    <input type="email" id="custEmail" value="${state.customerInfo.email}" placeholder="naam@voorbeeld.nl"
+                      class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-green-500">
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex gap-3">
+                <button onclick="state.screen='feedback'; render();" class="flex-1 py-4 bg-white border-2 border-gray-200 rounded-xl font-medium">
+                  <i class="fas fa-arrow-left"></i> Terug
+                </button>
+                <button onclick="submitAll()" id="submitBtn" class="flex-1 py-4 bg-green-500 text-white rounded-xl font-bold hover:bg-green-600">
+                  <i class="fas fa-paper-plane"></i> Versturen
+                </button>
+              </div>
+            ` : `
+              <button onclick="state.screen='feedback'; render();" class="w-full py-4 bg-blue-600 text-white rounded-xl font-medium">
+                <i class="fas fa-arrow-left"></i> Terug naar website
+              </button>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // =============================================
+    // SUBMITTED
+    // =============================================
+    function renderSubmitted() {
+      return `
+        <div class="min-h-screen bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center p-4">
+          <div class="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center fade-in">
+            <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
+              <i class="fas fa-check text-green-600 text-4xl"></i>
+            </div>
+            <h1 class="text-3xl font-bold text-gray-800 mb-3">Gelukt!</h1>
+            <p class="text-gray-600 text-lg mb-6">Je feedback is verstuurd. We gaan ermee aan de slag!</p>
+            <div class="bg-green-50 rounded-xl p-4 mb-6">
+              <p class="text-green-700 text-sm">
+                <i class="fas fa-envelope mr-1"></i>
+                Bevestiging naar <strong>${state.customerInfo.email}</strong>
+              </p>
+            </div>
+            <button onclick="resetAll()" class="w-full bg-green-600 text-white py-4 rounded-xl font-bold hover:bg-green-700">
+              <i class="fas fa-plus mr-1"></i> Meer feedback geven
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // =============================================
+    // EVENT HANDLERS
+    // =============================================
+    function attachEvents() {
+      const overlay = document.getElementById('overlay');
+      if (overlay) {
+        overlay.onclick = (e) => {
+          if (e.target.id !== 'overlay') return;
+          const rect = overlay.getBoundingClientRect();
+          const x = ((e.clientX - rect.left) / rect.width) * 100;
+          const y = ((e.clientY - rect.top) / rect.height) * 100;
+
+          // Request text at this position from staging script
+          requestTextAtPosition(e.clientX - rect.left, e.clientY - rect.top);
+
+          state.markers.push({
+            id: Date.now(),
+            x, y,
+            type: null,
+            description: '',
+            imagePreview: null,
+            imageData: null,
+            completed: false
+          });
+          state.activeMarker = state.markers[state.markers.length - 1].id;
+          state.feedbackMode = false;
+          render();
+        };
+      }
+    }
+
+    window.toggleMode = () => { state.feedbackMode = !state.feedbackMode; state.activeMarker = null; state.selectedText = ''; render(); };
+    window.openMarker = (id) => { state.activeMarker = id; state.feedbackMode = false; render(); };
+    window.closePopup = () => { state.activeMarker = null; state.selectedText = ''; render(); };
+    window.setType = (type) => { const m = state.markers.find(x => x.id === state.activeMarker); if (m) m.type = type; render(); };
+    window.deleteMarker = () => { state.markers = state.markers.filter(m => m.id !== state.activeMarker); state.activeMarker = null; render(); };
+    window.removeItem = (id) => { state.markers = state.markers.filter(m => m.id !== id); render(); };
+
+    window.saveText = () => {
+      const el = document.getElementById('textInput');
+      const m = state.markers.find(x => x.id === state.activeMarker);
+      if (m && el && el.value.trim()) {
+        m.description = (state.selectedText ? `Huidige tekst: "${state.selectedText}"\n\nNieuwe tekst: ` : '') + el.value.trim();
+        m.completed = true;
+      }
+      state.activeMarker = null;
+      state.selectedText = '';
+      render();
+    };
+
+    window.handleFile = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const m = state.markers.find(x => x.id === state.activeMarker);
+        if (m) {
+          m.imagePreview = ev.target.result;
+          m.imageData = ev.target.result;
+          m.imageName = file.name;
+        }
+        render();
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.saveImage = () => {
+      const note = document.getElementById('imageNote');
+      const m = state.markers.find(x => x.id === state.activeMarker);
+      if (m && m.imagePreview) {
+        m.description = note?.value?.trim() || 'Nieuwe afbeelding';
+        m.completed = true;
+      }
+      state.activeMarker = null;
+      render();
+    };
+
+    window.submitAll = async () => {
+      state.customerInfo.name = document.getElementById('custName')?.value || '';
+      state.customerInfo.email = document.getElementById('custEmail')?.value || '';
+
+      if (!state.customerInfo.name || !state.customerInfo.email) {
+        alert('Vul je naam en e-mail in');
+        return;
+      }
+
+      const btn = document.getElementById('submitBtn');
+      btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Versturen...';
+      btn.disabled = true;
+
+      const items = state.markers.filter(m => m.completed);
+
+      for (const marker of items) {
+        await sendToMonday(marker);
+      }
+
+      state.screen = 'submitted';
+      render();
+    };
+
+    async function sendToMonday(marker) {
+      const itemName = `${config.projectName}: ${marker.type === 'text' ? 'Tekst' : 'Afbeelding'}`;
+
+      console.log('📤 Sending:', { project: config.projectName, type: marker.type, desc: marker.description });
+
+      try {
+        const values = {
+          "status": { "label": marker.type === 'text' ? 'Tekst aanpassen' : 'Afbeelding vervangen' },
+          "long_text": { "text": `${marker.description}\n\n📍 Positie: ${Math.round(marker.x)}%, ${Math.round(marker.y)}%\n👤 Klant: ${state.customerInfo.name}\n📧 Email: ${state.customerInfo.email}` }
+        };
+
+        const query = `mutation { create_item(board_id: ${config.boardId}, item_name: "${itemName.replace(/"/g, '\\"')}", column_values: "${JSON.stringify(values).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}") { id } }`;
+
+        await fetch('https://api.monday.com/v2', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': config.apiKey },
+          body: JSON.stringify({ query })
+        });
+      } catch (err) {
+        console.error('Monday error:', err);
+      }
+    }
+
+    window.resetAll = () => {
+      state.markers = [];
+      state.activeMarker = null;
+      state.feedbackMode = false;
+      state.customerInfo = { name: '', email: '' };
+      state.screen = 'welcome';
+      render();
+    };
+
+    // Start
+    render();
+  </script>
+</body>
+</html>
